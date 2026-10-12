@@ -418,7 +418,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "tetris_game"
+name = "tetris-game"
 version = "0.1.0"
 dependencies = [
  "crossterm 0.29.0",
