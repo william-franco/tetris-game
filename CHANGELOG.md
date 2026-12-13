@@ -2,6 +2,11 @@
 
 All notable changes to this project are documented in this file.
 
+## 2026-12-13
+
+- Commit: Fixed clippy and fmt after dependency update.
+  - Regenerated `Cargo.lock` and cleared unused imports, casts, and collapsible `if` lints for Rust 1.100.
+
 ## 2026-10-12
 
 - Commit: Renamed Cargo package to use hyphen convention.
