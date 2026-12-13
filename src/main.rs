@@ -3,7 +3,8 @@ use crossterm::{
     execute,
     terminal::{EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode},
 };
-use rand::prelude::*;
+use rand::rngs::ThreadRng;
+use rand::seq::IndexedRandom;
 use ratatui::{
     Terminal,
     backend::CrosstermBackend,
@@ -142,7 +143,7 @@ impl ActivePiece {
         for by in 0..4 {
             for bx in 0..4 {
                 if grid[(by * 4 + bx) as usize] != 0 {
-                    out.push((self.x + bx as i32, self.y + by as i32));
+                    out.push((self.x + bx, self.y + by));
                 }
             }
         }
@@ -180,7 +181,7 @@ struct Game {
 
 impl Game {
     fn new() -> Self {
-        let mut rng = thread_rng();
+        let mut rng = rand::rng();
         let next = *BlockType::all().choose(&mut rng).unwrap();
         let current_kind = *BlockType::all().choose(&mut rng).unwrap();
         let gravity_interval = Game::interval_for_level(1);
@@ -227,10 +228,8 @@ impl Game {
             if ny >= BOARD_HEIGHT as i32 {
                 return true;
             }
-            if ny >= 0 {
-                if let Some(_) = self.board[ny as usize][nx as usize] {
-                    return true;
-                }
+            if ny >= 0 && self.board[ny as usize][nx as usize].is_some() {
+                return true;
             }
         }
         false
@@ -329,8 +328,8 @@ impl Game {
 
         for y in (0..BOARD_HEIGHT).rev() {
             let mut full = true;
-            for x in 0..BOARD_WIDTH {
-                if self.board[y][x].is_none() {
+            for cell in &self.board[y] {
+                if cell.is_none() {
                     full = false;
                     break;
                 }
@@ -354,7 +353,7 @@ impl Game {
                 3 => 500,
                 _ => 800,
             } * self.level;
-            self.score += points as usize;
+            self.score += points;
             self.lines_cleared += removed;
             // level up every 10 lines
             let new_level = (self.lines_cleared / 10) + 1;
@@ -403,10 +402,10 @@ fn main() -> Result<(), io::Error> {
     let tx2 = tx.clone();
     thread::spawn(move || {
         loop {
-            if event::poll(Duration::from_millis(50)).unwrap() {
-                if let CEvent::Key(k) = event::read().unwrap() {
-                    tx2.send(InternalEvent::Input(k)).unwrap();
-                }
+            if event::poll(Duration::from_millis(50)).unwrap()
+                && let CEvent::Key(k) = event::read().unwrap()
+            {
+                tx2.send(InternalEvent::Input(k)).unwrap();
             }
             // small sleep to avoid busy loop
             thread::sleep(Duration::from_millis(10));
@@ -478,10 +477,8 @@ fn main() -> Result<(), io::Error> {
                                 game.rotate_ccw();
                             }
                         }
-                        KeyCode::Char(' ') => {
-                            if !game.paused && !game.game_over {
-                                game.hard_drop();
-                            }
+                        KeyCode::Char(' ') if !game.paused && !game.game_over => {
+                            game.hard_drop();
                         }
                         _ => {}
                     }
@@ -517,8 +514,8 @@ fn main() -> Result<(), io::Error> {
 }
 
 /// UI rendering function using ratatui widgets
-fn ui<B: ratatui::backend::Backend>(f: &mut ratatui::Frame<B>, game: &Game) {
-    let size = f.size();
+fn ui(f: &mut ratatui::Frame<'_>, game: &Game) {
+    let size = f.area();
 
     // Outer layout: main game area on left, sidebar on right
     let chunks = Layout::default()
@@ -571,10 +568,10 @@ fn ui<B: ratatui::backend::Backend>(f: &mut ratatui::Frame<B>, game: &Game) {
                 }
             }
             // otherwise board content
-            if cell_color.is_none() {
-                if let Some(kind) = game.board[y][x] {
-                    cell_color = Some(kind.color());
-                }
+            if cell_color.is_none()
+                && let Some(kind) = game.board[y][x]
+            {
+                cell_color = Some(kind.color());
             }
 
             if let Some(col) = cell_color {
